@@ -50,6 +50,76 @@ test("cleans case, spaces, dashes and labels, and says so", () => {
   assert.deepEqual(check("L17110MH1973PLC019786").cleaned, []);
 });
 
+test("removes hyphens from a CIN and says so", () => {
+  for (const [line, cleaned] of Object.entries({
+    "L17110-MH-1973-PLC-019786": ["removed hyphens"],
+    "L17110MH1973PLC-019786": ["removed hyphens"],
+    "L17110 - MH - 1973 - PLC - 019786": ["removed spaces", "removed hyphens"],
+    "L17110 MH-1973 PLC-019786": ["removed spaces", "removed hyphens"],
+    "L17110\u2013MH\u20131973\u2013PLC\u2013019786": [
+      "changed a long dash to a hyphen", "removed hyphens"],
+  })) {
+    const r = check(line);
+    assert.deepEqual([r.value, r.status, r.messages, r.cleaned],
+      ["L17110MH1973PLC019786", "valid", [], cleaned], line);
+  }
+});
+
+test("a malformed CIN with hyphens reports only its real errors", () => {
+  assert.deepEqual(errors("L17110-MH-1973-PLC-01978"), [
+    "This has 20 characters. A CIN has 21.",
+    "Registration number has 5 characters. It must have 6.",
+  ]);
+});
+
+test("finds a CIN with hyphens beside other text", () => {
+  const r = check("Bombay Dyeing, L17110-MH-1973-PLC-019786");
+  assert.deepEqual(texts(r, "error"), ["This line has other text beside the number."]);
+  assert.equal(r.suggestion, "L17110MH1973PLC019786");
+});
+
+test("keeps the hyphen of an LLPIN", () => {
+  for (const line of ["AAA-1234", "AAA - 1234", "aaa\u20131234"]) {
+    const r = check(line);
+    assert.deepEqual([r.kind, r.value, r.status], ["LLPIN", "AAA-1234", "valid"], line);
+    assert.ok(!r.cleaned.includes("removed hyphens"), line);
+  }
+  assert.equal(check("AAA1234").suggestion, "AAA-1234");
+  assert.equal(check("AAA--1234").value, "AAA--1234");
+});
+
+test("never suggests a number with an unknown state code", () => {
+  const r = check("L17110M11973PLC019786");
+  assert.equal(r.status, "invalid");
+  assert.equal(r.suggestion, null);
+});
+
+test("never suggests a number with an unknown type code", () => {
+  assert.equal(check("U62013MH2023P1C411571").suggestion, null);
+});
+
+test("never suggests an unknown code found beside other text", () => {
+  assert.equal(check("Acme, U62013XX2023PTC411571").suggestion, null);
+});
+
+test("names the GSTIN format", () => {
+  for (const line of ["27AAACR5055K1Z5", "27aaacr5055k1z5", " 27 AAACR5055K 1Z5 "]) {
+    const r = check(line);
+    assert.deepEqual([r.status, r.kind, r.suggestion], ["invalid", null, null], line);
+    assert.deepEqual(texts(r, "error"), [
+      "This has the format of a GSTIN, a GST number. It is not a CIN or an LLPIN."], line);
+  }
+});
+
+test("names the PAN format", () => {
+  for (const line of ["AAACR5055K", "aaacr5055k", "AAACR 5055 K"]) {
+    const r = check(line);
+    assert.deepEqual([r.status, r.kind, r.suggestion], ["invalid", null, null], line);
+    assert.deepEqual(texts(r, "error"), [
+      "This has the format of a PAN, an income tax number. It is not a CIN or an LLPIN."], line);
+  }
+});
+
 test("names the part with a missing or extra character", () => {
   assert.deepEqual(errors("L17110MH1973PLC01978"), [
     "This has 20 characters. A CIN has 21.",
@@ -88,7 +158,6 @@ test("suggests O/0 and I/1 fixes but does not apply them", () => {
   assert.equal(check("U62013MH20230PC411571").suggestion, "U62013MH2023OPC411571");
   assert.equal(check("AAA-I234").suggestion, "AAA-1234");
   assert.equal(check("AAA1234").suggestion, "AAA-1234");
-  assert.equal(check("L17110-MH-1973-PLC-019786").suggestion, "L17110MH1973PLC019786");
   assert.equal(check("X17110MH1973PLC019786").suggestion, null);
 });
 

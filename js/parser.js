@@ -12,6 +12,10 @@ const CIN_SIZE = 21;
 const LLPIN_SIZE = 8;
 const CIN_SHAPE = /^[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/;
 const LLPIN_SHAPE = /^[A-Z]{3}-\d{4}$/;
+// Position 14 is loose because our sources disagree about whether it is always Z.
+const GSTIN_SHAPE = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]{3}$/;
+const PAN_SHAPE = /^[A-Z]{5}\d{4}[A-Z]$/;
+const FCRN_SHAPE = /^F\d{5}$/;
 const INVISIBLE = /\p{Cf}/gu;
 const WIDE = /[\uff01-\uff5e]+/g;
 const LONG_DASH = /[\u2010-\u2015\u2212]/g;
@@ -21,6 +25,12 @@ const LABEL = /^\s*(?:CIN|LLPIN)(?:\s*(?:NO|NUMBER))?[\s.:#-]+(?=\S)/;
 const NOT_RECOGNISED = "This is not a CIN or an LLPIN. A CIN has 21 characters, such as "
   + "L17110MH1973PLC019786. An LLPIN looks like AAA-1234.";
 
+const OTHER_FORMATS = [
+  [FCRN_SHAPE, "This looks like an FCRN, the number of a foreign company."],
+  [GSTIN_SHAPE, "This has the format of a GSTIN, a GST number."],
+  [PAN_SHAPE, "This has the format of a PAN, an income tax number."],
+];
+
 const lookup = (table, key) => (Object.hasOwn(table, key) ? table[key] : null);
 const isFullNumber = (s) => CIN_SHAPE.test(s) || LLPIN_SHAPE.test(s);
 
@@ -29,6 +39,10 @@ function fits(char, kind) {
   if (kind === "letter") return char >= "A" && char <= "Z";
   return kind.includes(char);
 }
+
+// Only an LLPIN has a hyphen of its own.
+const withoutHyphens = (s) =>
+  (s.includes("-") && identify([...s])?.kind !== "LLPIN" ? s.replaceAll("-", "") : s);
 
 function clean(raw) {
   const cleaned = [];
@@ -43,8 +57,9 @@ function clean(raw) {
   step(LONG_DASH, "-", "changed a long dash to a hyphen");
   step(/[a-z]+/g, (s) => s.toUpperCase(), "changed lowercase to capitals");
   if (!LLPIN_SHAPE.test(value.trim())) step(LABEL, "", "removed the label");
-  const words = value.split(SEPARATORS).filter(Boolean);
+  const words = value.split(SEPARATORS).filter(Boolean).map(withoutHyphens);
   step(/\s+/g, "", "removed spaces");
+  step(/^.*$/s, withoutHyphens, "removed hyphens");
   return { value, words, cleaned };
 }
 
@@ -202,18 +217,22 @@ function statusOf(messages) {
   return "valid";
 }
 
-// Swaps O/0 and I/1 where the position needs the other kind, and repairs hyphens.
+// A suggestion must be correct as far as we can tell, so a code we do not know rules it out.
+function isSafeToSuggest(value, now) {
+  const { status, kind, fields } = checkLine(value, now);
+  return status !== "invalid" && (kind === "LLPIN" || Boolean(fields.state && fields.type));
+}
+
+// Swaps O/0 and I/1 where the position needs the other kind, and repairs the LLPIN hyphen.
 function suggest(kind, chars, parts, now) {
   const swapped = parts.map((part) => part.at.map((i) => {
     if (part.kind === "digit") return { O: "0", I: "1" }[chars[i]] ?? chars[i];
     if (part.kind === "letter") return { 0: "O", 1: "I" }[chars[i]] ?? chars[i];
     return chars[i];
   }).join(""));
-  const value = kind === "CIN"
-    ? swapped.join("").replaceAll("-", "")
-    : `${swapped[0]}-${swapped[2]}`;
+  const value = kind === "CIN" ? swapped.join("") : `${swapped[0]}-${swapped[2]}`;
   if (value === chars.join("") || !isFullNumber(value)) return null;
-  return checkLine(value, now).status === "invalid" ? null : value;
+  return isSafeToSuggest(value, now) ? value : null;
 }
 
 function identify(chars, maxCinEdits = MAX_CIN_EDITS) {
@@ -229,14 +248,17 @@ function identify(chars, maxCinEdits = MAX_CIN_EDITS) {
 }
 
 // Null when the whole line can be read as one number.
-function mixedLine(value, words) {
+function mixedLine(value, words, now) {
   if (isFullNumber(value)) return null;
   const numbers = words.filter((word) => identify([...word], MAX_WORD_EDITS));
   if (numbers.length > 1) {
     return { text: "This line has more than one number. Put each number on its own line." };
   }
   if (numbers.length === 1 && isFullNumber(numbers[0])) {
-    return { text: "This line has other text beside the number.", suggestion: numbers[0] };
+    return {
+      text: "This line has other text beside the number.",
+      suggestion: isSafeToSuggest(numbers[0], now) ? numbers[0] : null,
+    };
   }
   return null;
 }
@@ -250,12 +272,10 @@ const unrecognised = (value, cleaned, text, suggestion = null) => ({
 
 export function checkLine(raw, now = new Date()) {
   const { value, words, cleaned } = clean(raw);
-  const mixed = mixedLine(value, words);
+  const mixed = mixedLine(value, words, now);
   if (mixed) return unrecognised(raw.trim(), [], mixed.text, mixed.suggestion);
-  if (/^F\d{5}$/.test(value)) {
-    return unrecognised(value, cleaned, "This looks like an FCRN, the number of a foreign "
-      + "company. It is not a CIN or an LLPIN.");
-  }
+  const other = OTHER_FORMATS.find(([shape]) => shape.test(value));
+  if (other) return unrecognised(value, cleaned, `${other[1]} It is not a CIN or an LLPIN.`);
   const chars = [...value];
   const match = identify(chars);
   if (!match) return unrecognised(raw.trim(), [], NOT_RECOGNISED);

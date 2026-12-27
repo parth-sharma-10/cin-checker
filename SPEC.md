@@ -1,22 +1,5 @@
 # CIN checker: specification
 
-## Parth to confirm
-
-These answers were not decided by Parth. Each one is a recommended default. To change one,
-edit `RULES` at the top of `js/data.js`. No other file changes.
-
-| # | Case | Default | Reason | Setting |
-|---|---|---|---|---|
-| 1 | Unknown state code | Warning | MCA started 5 new codes in 2026 and publishes no list we could open. If we reject a real company, that is worse than asking the user to check. | `unknownState` |
-| 2 | Unknown company type code | Warning | Same reason. | `unknownType` |
-| 3 | Old state code (OR, UR) | Valid, with a note | These numbers are still in MCA data. TG and TS are both valid without a note, because our sources disagree about which one is current. | `oldState` |
-| 4 | Duplicate line | Valid, with a note: "Same as line 3." Each line stays in the results. | The output has one row for each input line. | `duplicate` |
-| 5 | Future year | Invalid | A company cannot be incorporated in the future. "Now" is the date in India. | `futureYear` |
-| 6 | Earliest year | Warning before 1850 | The oldest listed company in MCA data is from 1863. | `earliestYear` |
-| 7 | Unknown industry code | Only `00000` gives a warning. The page shows other codes without a meaning. | We could not confirm which NIC edition applies to which year. | `noIndustry` |
-
-`"error"` makes the line Invalid. `"warning"` makes it Check. `"note"` leaves it Valid.
-
 ## Decided by Parth
 
 1. Invalid means that the number breaks the format. A warning means that the format is
@@ -26,12 +9,30 @@ edit `RULES` at the top of `js/data.js`. No other file changes.
 4. Suggest a correction for O/0 and I/1. Never apply it automatically.
 5. An LLPIN has no state, year or listing status. Say so.
 6. Say that a valid format does not prove that the company exists.
+7. Remove hyphens from a CIN and say so. An LLPIN keeps its hyphen.
+8. Never suggest a number that has an unknown state or type code.
+9. When a line has the format of a GSTIN or a PAN, name that format.
+
+Parth accepted these seven defaults on 27 December 2026. To change one, edit `RULES` at the top
+of `js/data.js`. No other file changes.
+
+| # | Case | Decision | Reason | Setting |
+|---|---|---|---|---|
+| 10 | Unknown state code | Warning | MCA started 5 new codes in 2026 and publishes no list we could open. If we reject a real company, that is worse than asking the user to check. | `unknownState` |
+| 11 | Unknown company type code | Warning | Same reason. | `unknownType` |
+| 12 | Old state code (OR, UR) | Valid, with a note | These numbers are still in MCA data. TG and TS are both valid without a note, because our sources disagree about which one is current. | `oldState` |
+| 13 | Duplicate line | Valid, with a note: "Same as line 3." Each line stays in the results. | The output has one row for each input line. | `duplicate` |
+| 14 | Future year | Invalid | A company cannot be incorporated in the future. "Now" is the date in India. | `futureYear` |
+| 15 | Earliest year | Warning before 1850 | The oldest listed company in MCA data is from 1863. | `earliestYear` |
+| 16 | Unknown industry code | Only `00000` gives a warning. The page shows other codes without a meaning. | We could not confirm which NIC edition applies to which year. | `noIndustry` |
+
+`"error"` makes the line Invalid. `"warning"` makes it Check. `"note"` leaves it Valid.
 
 ## Input
 
 - One number on each line. Blank lines give no result, but line numbers still count them.
 - Cleanup, always reported: spaces, invisible characters, wide (East Asian) characters,
-  lowercase, long dashes, and a label such as `CIN:` at the start.
+  lowercase, long dashes, hyphens in a CIN, and a label such as `CIN:` at the start.
 - A line is not a CIN if more than 9 characters are wrong, missing or extra. It is not an LLPIN
   if more than 2 are. A line without letters is never a CIN.
 - A line has more than one number if two of its words are each close to a number (at most 4
@@ -71,8 +72,10 @@ edit `RULES` at the top of `js/data.js`. No other file changes.
 | Input | Message |
 |---|---|
 | `F00003` | This looks like an FCRN, the number of a foreign company. It is not a CIN or an LLPIN. |
+| `27AAACR5055K1Z5` | This has the format of a GSTIN, a GST number. It is not a CIN or an LLPIN. |
+| `AAACR5055K` | This has the format of a PAN, an income tax number. It is not a CIN or an LLPIN. |
 | Two numbers on a line | This line has more than one number. Put each number on its own line. |
-| One number with other text | This line has other text beside the number. (The page suggests the number.) |
+| One number with other text | This line has other text beside the number. (The page suggests the number, unless it has an unknown code.) |
 | Anything else | This is not a CIN or an LLPIN. A CIN has 21 characters, such as L17110MH1973PLC019786. An LLPIN looks like AAA-1234. |
 
 ## Expected output
