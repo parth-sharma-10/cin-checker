@@ -352,3 +352,12 @@ test("5,000 lines take less than three seconds", () => {
   assert.equal(checkText(text, NOW).length, 5000);
   assert.ok(performance.now() - start < 3000);
 });
+
+test("finds a number inside chat formatting, or touching a bullet or an emoji", () => {
+  const n = "L17110MH1973PLC019786";
+  for (const line of [`*${n}*`, `_${n}_`, `~${n}~`, `\u2022${n}`, `\u00b7${n}`, `\u25e6${n}`,
+    `\u2705${n}`, `${n}\u2714\ufe0f`]) {
+    assert.deepEqual(errors(line), ["This line has other text beside the number."], line);
+    assert.equal(check(line).suggestion, n, line);
+  }
+});

@@ -19,7 +19,8 @@ const FCRN_SHAPE = /^F\d{5}$/;
 const INVISIBLE = /\p{Cf}/gu;
 const WIDE = /[\uff01-\uff5e]+/g;
 const LONG_DASH = /[\u2010-\u2015\u2212]/g;
-const SEPARATORS = /[\s,;|.:/"'“”‘’()[\]{}<>]+/;
+// Includes chat formatting, bullets and emoji, which often touch a pasted number.
+const SEPARATORS = /[\s,;|.:/"'“”‘’()[\]{}<>*_~•·‣◦\p{Extended_Pictographic}\uFE0F]+/u;
 const LABEL = /^\s*(?:CIN|LLPIN)(?:\s*(?:NO|NUMBER))?[\s.:#-]+(?=\S)/;
 // Only matches when a whole GSTIN or PAN follows the label.
 const TAX_LABEL = new RegExp("^(?:GST(?:IN)?(?:/UIN)?|PAN(?:CARD)?)(?:NO|NUMBER)?[.:#]*"
