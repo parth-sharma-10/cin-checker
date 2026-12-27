@@ -1,6 +1,6 @@
 // Reference data. Sources and confidence for every code are in RESEARCH.md.
 
-// "error" = Invalid, "warning" = Check, "note" = still Valid. See SPEC.md, "Parth to confirm".
+// "error" = Invalid, "warning" = Check, "note" = still Valid. See SPEC.md, "Decided by Parth".
 export const RULES = {
   unknownState: "warning",
   unknownType: "warning",

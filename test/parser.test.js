@@ -120,6 +120,38 @@ test("names the PAN format", () => {
   }
 });
 
+test("names the GSTIN or PAN format behind a label", () => {
+  for (const [line, value, name] of [
+    ["PAN: AAACR5055K", "AAACR5055K", "a PAN, an income tax number"],
+    ["PAN No. AAACR5055K", "AAACR5055K", "a PAN, an income tax number"],
+    ["pan card number - aaacr 5055 k", "AAACR5055K", "a PAN, an income tax number"],
+    ["GSTIN 27AAACR5055K1Z5", "27AAACR5055K1Z5", "a GSTIN, a GST number"],
+    ["GST No: 27AAACR5055K1Z5", "27AAACR5055K1Z5", "a GSTIN, a GST number"],
+    ["GSTIN/UIN: 27AAACR5055K1Z5", "27AAACR5055K1Z5", "a GSTIN, a GST number"],
+  ]) {
+    const r = check(line);
+    assert.deepEqual([r.status, r.kind, r.value], ["invalid", null, value], line);
+    assert.deepEqual(errors(line), [
+      `This has the format of ${name}. It is not a CIN or an LLPIN.`], line);
+    assert.ok(r.cleaned.includes("removed the label"), line);
+  }
+});
+
+test("a PAN label does not hide a CIN or an incomplete PAN", () => {
+  assert.equal(check("PAN: L17110MH1973PLC019786").suggestion, "L17110MH1973PLC019786");
+  assert.match(errors("PAN: AAACR5055")[0], /^This is not a CIN or an LLPIN/);
+  assert.match(errors("PANPK1234F")[0], /^This has the format of a PAN/);
+});
+
+test("a listed one person company has its own message", () => {
+  const r = check("L17110MH1973OPC019786");
+  assert.equal(r.status, "warning");
+  assert.deepEqual(r.messages, [{ level: "warning", text: "This number says listed, but one person "
+    + "companies are private. We found none listed in MCA data." }]);
+  const older = check("U17110MH1990OPC019786");
+  assert.deepEqual([older.status, older.messages], ["valid", []]);
+});
+
 test("names the part with a missing or extra character", () => {
   assert.deepEqual(errors("L17110MH1973PLC01978"), [
     "This has 20 characters. A CIN has 21.",
@@ -283,7 +315,7 @@ test("every state and type that needs care", () => {
   assert.deepEqual(texts(state("UR"), "note"), [
     "UR is the earlier code for Uttarakhand. Newer numbers use UT."]);
   assert.equal(state("LA").status, "warning");
-  for (const type of ["PTC", "OPC", "FTC", "GAT", "ULT"]) {
+  for (const type of ["PTC", "FTC", "GAT", "ULT"]) {
     assert.deepEqual(warnings(`L62013MH2015${type}411571`), [
       "Listed companies are rarely private."]);
   }

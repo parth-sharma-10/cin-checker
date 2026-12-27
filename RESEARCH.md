@@ -64,6 +64,11 @@ Example: `AAA-1234`
 `L` with `PTC` is unusual but real: `L24210MH1992PTC066114`. The data has 6 listed rows
 of class "Private".
 
+One person companies: 99,678 rows in the [MCA data][data] have this class.
+None is listed. We found no law that directly says they cannot be listed.
+The type exists since 1 April 2014, but about 280 of these companies were registered earlier, for
+example `U22100MH1972OPC016011`. An older company can convert and keep its year.
+
 ### 2. State codes
 
 Asked about by name:

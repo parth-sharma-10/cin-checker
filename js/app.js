@@ -59,6 +59,16 @@ function partsList(parts) {
   return list;
 }
 
+// Phones show these two lines instead of the parts, because the number already shows the codes.
+function meanings(row) {
+  const { listing, type, state, year } = row.fields;
+  const what = [listing, type].filter(Boolean).map((text) => `, ${text}`);
+  const where = [state, year && `Incorporated ${year}`].filter(Boolean).join(", ");
+  const node = el("div", "meanings", el("p", "", el("b", "", KIND_LABEL[row.kind]), ...what));
+  if (where) node.append(el("p", "", where));
+  return node;
+}
+
 function suggestionFor(row) {
   const button = el("button", "", "Use this");
   button.type = "button";
@@ -75,11 +85,12 @@ function suggestionFor(row) {
 }
 
 function resultRow(row) {
-  const head = el("div", "head", el("span", "lineno", `Line ${row.line}`), markedNumber(row),
-    el("span", "status", STATUS_LABEL[row.status]));
+  const head = el("div", "head", el("span", "lineno", el("span", "word", "Line "), `${row.line}`),
+    markedNumber(row), el("span", "status", STATUS_LABEL[row.status]));
   if (row.kind) head.append(el("span", "kind", KIND_LABEL[row.kind]));
 
   const item = el("li", row.status, head);
+  if (row.kind) item.append(meanings(row));
   const notes = row.messages.map((m) => el("li", m.level, m.text));
   if (row.cleaned.length > 0) notes.push(el("li", "note", describeCleanup(row.cleaned)));
   if (notes.length > 0) item.append(el("ul", "messages", ...notes));

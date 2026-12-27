@@ -21,9 +21,16 @@ const WIDE = /[\uff01-\uff5e]+/g;
 const LONG_DASH = /[\u2010-\u2015\u2212]/g;
 const SEPARATORS = /[\s,;|.:/"'“”‘’()[\]{}<>]+/;
 const LABEL = /^\s*(?:CIN|LLPIN)(?:\s*(?:NO|NUMBER))?[\s.:#-]+(?=\S)/;
+// Only matches when a whole GSTIN or PAN follows the label.
+const TAX_LABEL = new RegExp("^(?:GST(?:IN)?(?:/UIN)?|PAN(?:CARD)?)(?:NO|NUMBER)?[.:#]*"
+  + "(?=(?:\\d{2})?[A-Z]{5}\\d{4}[A-Z](?:[A-Z0-9]{3})?$)");
 
 const NOT_RECOGNISED = "This is not a CIN or an LLPIN. A CIN has 21 characters, such as "
   + "L17110MH1973PLC019786. An LLPIN looks like AAA-1234.";
+
+const LISTED_PRIVATE = "Listed companies are rarely private.";
+const LISTED_OPC = "This number says listed, but one person companies are private. "
+  + "We found none listed in MCA data.";
 
 const OTHER_FORMATS = [
   [FCRN_SHAPE, "This looks like an FCRN, the number of a foreign company."],
@@ -60,6 +67,7 @@ function clean(raw) {
   const words = value.split(SEPARATORS).filter(Boolean).map(withoutHyphens);
   step(/\s+/g, "", "removed spaces");
   step(/^.*$/s, withoutHyphens, "removed hyphens");
+  step(TAX_LABEL, "", "removed the label");
   return { value, words, cleaned };
 }
 
@@ -206,7 +214,7 @@ function read(kind, value, parts, now) {
 
   const typeCode = shown.find((part) => part.id === "type")?.text;
   if (fields.listing === "Listed" && PRIVATE_TYPES.includes(typeCode)) {
-    messages.push({ level: "warning", text: "Listed companies are rarely private." });
+    messages.push({ level: "warning", text: typeCode === "OPC" ? LISTED_OPC : LISTED_PRIVATE });
   }
   return { kind, parts: shown, fields, messages, marks: [...marks].sort((a, b) => a - b) };
 }

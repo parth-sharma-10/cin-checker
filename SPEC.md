@@ -11,20 +11,24 @@
 6. Say that a valid format does not prove that the company exists.
 7. Remove hyphens from a CIN and say so. An LLPIN keeps its hyphen.
 8. Never suggest a number that has an unknown state or type code.
-9. When a line has the format of a GSTIN or a PAN, name that format.
+9. When a line has the format of a GSTIN or a PAN, name that format, also when the number has a
+   label such as `PAN:`.
+10. A listed one person company is Check and has its own message. An unlisted one person company
+    with a year before 2014 is Valid without a message, because MCA data has such numbers.
+11. On a phone, each result is compact: the number and status, then two lines of meaning.
 
 Parth accepted these seven defaults on 27 December 2026. To change one, edit `RULES` at the top
 of `js/data.js`. No other file changes.
 
 | # | Case | Decision | Reason | Setting |
 |---|---|---|---|---|
-| 10 | Unknown state code | Warning | MCA started 5 new codes in 2026 and publishes no list we could open. If we reject a real company, that is worse than asking the user to check. | `unknownState` |
-| 11 | Unknown company type code | Warning | Same reason. | `unknownType` |
-| 12 | Old state code (OR, UR) | Valid, with a note | These numbers are still in MCA data. TG and TS are both valid without a note, because our sources disagree about which one is current. | `oldState` |
-| 13 | Duplicate line | Valid, with a note: "Same as line 3." Each line stays in the results. | The output has one row for each input line. | `duplicate` |
-| 14 | Future year | Invalid | A company cannot be incorporated in the future. "Now" is the date in India. | `futureYear` |
-| 15 | Earliest year | Warning before 1850 | The oldest listed company in MCA data is from 1863. | `earliestYear` |
-| 16 | Unknown industry code | Only `00000` gives a warning. The page shows other codes without a meaning. | We could not confirm which NIC edition applies to which year. | `noIndustry` |
+| 12 | Unknown state code | Warning | MCA started 5 new codes in 2026 and publishes no list we could open. If we reject a real company, that is worse than asking the user to check. | `unknownState` |
+| 13 | Unknown company type code | Warning | Same reason. | `unknownType` |
+| 14 | Old state code (OR, UR) | Valid, with a note | These numbers are still in MCA data. TG and TS are both valid without a note, because our sources disagree about which one is current. | `oldState` |
+| 15 | Duplicate line | Valid, with a note: "Same as line 3." Each line stays in the results. | The output has one row for each input line. | `duplicate` |
+| 16 | Future year | Invalid | A company cannot be incorporated in the future. "Now" is the date in India. | `futureYear` |
+| 17 | Earliest year | Warning before 1850 | The oldest listed company in MCA data is from 1863. | `earliestYear` |
+| 18 | Unknown industry code | Only `00000` gives a warning. The page shows other codes without a meaning. | We could not confirm which NIC edition applies to which year. | `noIndustry` |
 
 `"error"` makes the line Invalid. `"warning"` makes it Check. `"note"` leaves it Valid.
 
@@ -32,7 +36,8 @@ of `js/data.js`. No other file changes.
 
 - One number on each line. Blank lines give no result, but line numbers still count them.
 - Cleanup, always reported: spaces, invisible characters, wide (East Asian) characters,
-  lowercase, long dashes, hyphens in a CIN, and a label such as `CIN:` at the start.
+  lowercase, long dashes, hyphens in a CIN, and a label such as `CIN:` at the start. A GSTIN or
+  PAN label is removed only when a full GSTIN or PAN follows it.
 - A line is not a CIN if more than 9 characters are wrong, missing or extra. It is not an LLPIN
   if more than 2 are. A line without letters is never a CIN.
 - A line has more than one number if two of its words are each close to a number (at most 4
@@ -55,7 +60,8 @@ of `js/data.js`. No other file changes.
 | Type code known | Company type code ABC is not one that we know. | Check |
 | Industry code is not 00000 | Industry code 00000 names no industry. | Check |
 | Registration number is not 000000 | Registration number 000000 is unusual. | Check |
-| Listed company is not a private type | Listed companies are rarely private. | Check |
+| Listed company is not a one person company | This number says listed, but one person companies are private. We found none listed in MCA data. | Check |
+| Listed company is not another private type | Listed companies are rarely private. | Check |
 | Old state code | OR is the earlier code for Odisha. Newer numbers use OD. | Note |
 
 ## LLPIN rules
@@ -72,8 +78,8 @@ of `js/data.js`. No other file changes.
 | Input | Message |
 |---|---|
 | `F00003` | This looks like an FCRN, the number of a foreign company. It is not a CIN or an LLPIN. |
-| `27AAACR5055K1Z5` | This has the format of a GSTIN, a GST number. It is not a CIN or an LLPIN. |
-| `AAACR5055K` | This has the format of a PAN, an income tax number. It is not a CIN or an LLPIN. |
+| `27AAACR5055K1Z5`, `GSTIN: 27AAACR5055K1Z5` | This has the format of a GSTIN, a GST number. It is not a CIN or an LLPIN. |
+| `AAACR5055K`, `PAN: AAACR5055K` | This has the format of a PAN, an income tax number. It is not a CIN or an LLPIN. |
 | Two numbers on a line | This line has more than one number. Put each number on its own line. |
 | One number with other text | This line has other text beside the number. (The page suggests the number, unless it has an unknown code.) |
 | Anything else | This is not a CIN or an LLPIN. A CIN has 21 characters, such as L17110MH1973PLC019786. An LLPIN looks like AAA-1234. |
@@ -88,6 +94,17 @@ of `js/data.js`. No other file changes.
 
 The CSV has these columns, plus the original input, the number checked, the messages and the
 suggested correction.
+
+## Phone page (720px wide or less)
+
+- At 375 x 812, the first result is visible without a scroll after a paste. The introduction is
+  hidden and the input is shorter while there are results.
+- Line 1 of the meaning: company or LLP, listing status, company type. Line 2: state and
+  "Incorporated 1973". A value that we do not know is left out. "Company" or "LLP" always shows.
+- The incorrect characters are marked in the number. In the results, the
+  table of parts shows only on wider pages.
+- The "Valid means" text and the CSV button are below the results. Only the visual order changes:
+  the Tab key and a screen reader still reach the CSV button before the results.
 
 ## Design
 
