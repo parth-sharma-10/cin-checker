@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>CIN and LLPIN checker</title>
+<meta name="description" content="Paste CINs and LLPINs. See what each number means and exactly what is wrong with it.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Check CINs and LLPINs</h1>
+    <p>Paste your numbers, one on each line. See what each number means and exactly what is wrong with it.</p>
+  </header>
+
+  <section class="entry" aria-label="Numbers to check">
+    <label for="input">CINs and LLPINs</label>
+    <textarea id="input" rows="6" spellcheck="false" autocomplete="off" autocapitalize="characters"
+      placeholder="L17110MH1973PLC019786&#10;AAA-1234" aria-describedby="privacy"></textarea>
+    <div class="actions">
+      <button type="button" id="example" class="primary">Try an example</button>
+      <button type="button" id="clear" hidden>Clear</button>
+      <p id="privacy">Your numbers stay in this browser.</p>
+    </div>
+  </section>
+
+  <p id="summary" class="sr" role="status"></p>
+
+  <section id="output" aria-label="Results" hidden>
+    <div class="toolbar">
+      <fieldset id="filters">
+        <legend class="sr">Show</legend>
+        <label><input type="radio" name="filter" value="all" checked><span>All <b data-count="all"></b></span></label>
+        <label><input type="radio" name="filter" value="invalid"><span>Invalid <b data-count="invalid"></b></span></label>
+        <label><input type="radio" name="filter" value="warning"><span>Check <b data-count="warning"></b></span></label>
+        <label><input type="radio" name="filter" value="valid"><span>Valid <b data-count="valid"></b></span></label>
+      </fieldset>
+      <button type="button" id="csv">Download CSV</button>
+    </div>
+    <p class="caveat">Valid means that the format is correct. It does not prove that the company or LLP exists or is active. The state is the one in the number, and a company can move later.</p>
+    <ol id="results"></ol>
+    <p id="none" hidden>No lines in this group.</p>
+    <button type="button" id="more" hidden></button>
+  </section>
+
+  <section id="guide">
+    <h2>What a CIN contains</h2>
+    <div id="anatomy"></div>
+    <p>An LLPIN, such as AAA-1234, is only a running number. It has no listing status, state, year or company type.</p>
+  </section>
+  <noscript><p>This page needs JavaScript to check your numbers.</p></noscript>
+</main>
+</body>
+</html>

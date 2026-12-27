@@ -1,0 +1,97 @@
+# CIN checker: specification
+
+## Parth to confirm
+
+These answers were not decided by Parth. Each one is a recommended default. To change one,
+edit `RULES` at the top of `js/data.js`. No other file changes.
+
+| # | Case | Default | Reason | Setting |
+|---|---|---|---|---|
+| 1 | Unknown state code | Warning | MCA started 5 new codes in 2026 and publishes no list we could open. If we reject a real company, that is worse than asking the user to check. | `unknownState` |
+| 2 | Unknown company type code | Warning | Same reason. | `unknownType` |
+| 3 | Old state code (OR, UR) | Valid, with a note | These numbers are still in MCA data. TG and TS are both valid without a note, because our sources disagree about which one is current. | `oldState` |
+| 4 | Duplicate line | Valid, with a note: "Same as line 3." Each line stays in the results. | The output has one row for each input line. | `duplicate` |
+| 5 | Future year | Invalid | A company cannot be incorporated in the future. "Now" is the date in India. | `futureYear` |
+| 6 | Earliest year | Warning before 1850 | The oldest listed company in MCA data is from 1863. | `earliestYear` |
+| 7 | Unknown industry code | Only `00000` gives a warning. The page shows other codes without a meaning. | We could not confirm which NIC edition applies to which year. | `noIndustry` |
+
+`"error"` makes the line Invalid. `"warning"` makes it Check. `"note"` leaves it Valid.
+
+## Decided by Parth
+
+1. Invalid means that the number breaks the format. A warning means that the format is
+   correct but a value is unusual. The page labels these lines **Check**.
+2. Show every error in a line. Mark the incorrect characters.
+3. Accept lowercase letters and extra spaces. Say what the page changed.
+4. Suggest a correction for O/0 and I/1. Never apply it automatically.
+5. An LLPIN has no state, year or listing status. Say so.
+6. Say that a valid format does not prove that the company exists.
+
+## Input
+
+- One number on each line. Blank lines give no result, but line numbers still count them.
+- Cleanup, always reported: spaces, invisible characters, wide (East Asian) characters,
+  lowercase, long dashes, and a label such as `CIN:` at the start.
+- A line is not a CIN if more than 9 characters are wrong, missing or extra. It is not an LLPIN
+  if more than 2 are. A line without letters is never a CIN.
+- A line has more than one number if two of its words are each close to a number (at most 4
+  wrong characters for a CIN), even when one has errors. The page never drops a number.
+
+## CIN rules
+
+| Rule | Message (example) | Result |
+|---|---|---|
+| 21 characters | This has 20 characters. A CIN has 21. | Invalid |
+| Part too short or long | Registration number has 5 characters. It must have 6. | Invalid |
+| Part missing | State code is missing. | Invalid |
+| Position 1 is L or U | Listing status must be L or U, not X. | Invalid |
+| Digits only (industry, year, registration number) | Industry code must have only digits. Found O. | Invalid |
+| Letters only (state, type) | State code must have only letters. Found 1. | Invalid |
+| Letter or digit from another alphabet | State code must have only letters from A to Z. Found М from another alphabet. | Invalid |
+| Year not in the future | Year 2031 is in the future. | Invalid |
+| Year 1850 or later | Year 1700 is unusually early. | Check |
+| State code known | State code XX is not one that we know. | Check |
+| Type code known | Company type code ABC is not one that we know. | Check |
+| Industry code is not 00000 | Industry code 00000 names no industry. | Check |
+| Registration number is not 000000 | Registration number 000000 is unusual. | Check |
+| Listed company is not a private type | Listed companies are rarely private. | Check |
+| Old state code | OR is the earlier code for Odisha. Newer numbers use OD. | Note |
+
+## LLPIN rules
+
+| Rule | Message (example) | Result |
+|---|---|---|
+| 3 letters, hyphen, 4 digits | This has 7 characters. An LLPIN has 8, with the hyphen. | Invalid |
+| Hyphen present | Hyphen is missing. | Invalid |
+| First letter is A | MCA data has only LLPINs that start with A. | Check |
+| Running number is not 0000 | Running number 0000 is unusual. | Check |
+
+## Neither
+
+| Input | Message |
+|---|---|
+| `F00003` | This looks like an FCRN, the number of a foreign company. It is not a CIN or an LLPIN. |
+| Two numbers on a line | This line has more than one number. Put each number on its own line. |
+| One number with other text | This line has other text beside the number. (The page suggests the number.) |
+| Anything else | This is not a CIN or an LLPIN. A CIN has 21 characters, such as L17110MH1973PLC019786. An LLPIN looks like AAA-1234. |
+
+## Expected output
+
+| Input | Result | Type | Listed | State | Year | Company type |
+|---|---|---|---|---|---|---|
+| `L17110MH1973PLC019786` | Valid | Company | Listed | Maharashtra | 1973 | Public limited company |
+| `U62013MH2023PTC411571` | Valid | Company | Unlisted | Maharashtra | 2023 | Private limited company |
+| `AAA-1234` | Valid | LLP | Not in an LLPIN | Not in an LLPIN | Not in an LLPIN | LLP |
+
+The CSV has these columns, plus the original input, the number checked, the messages and the
+suggested correction.
+
+## Design
+
+- Static files, no build step, no dependencies, no backend. Nothing leaves the browser.
+- `js/data.js` holds codes and rules. `js/parser.js` holds logic and knows nothing about
+  the page. `js/app.js` holds the page.
+- Colours and corner sizes follow filesure.in. The page asks for its typeface, Geist, but does
+  not include the font file, so most devices show their system font. Colour is never the only signal.
+- The page draws 200 results at a time, so 5,000 lines stay usable. Counts and the CSV cover
+  every line.

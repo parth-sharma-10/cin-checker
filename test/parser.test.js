@@ -1,0 +1,253 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { checkLine, checkText, toCsv } from "../js/parser.js";
+
+const NOW = new Date("2026-12-27T12:00:00+05:30");
+const check = (line) => checkLine(line, NOW);
+const texts = (r, level) => r.messages.filter((m) => m.level === level).map((m) => m.text);
+const errors = (line) => texts(check(line), "error");
+const warnings = (line) => texts(check(line), "warning");
+const marked = (r) => r.marks.map((i) => r.value[i]).join("");
+
+test("reads the three reference numbers", () => {
+  const a = check("L17110MH1973PLC019786");
+  assert.equal(a.status, "valid");
+  assert.deepEqual(
+    [a.kind, a.fields.listing, a.fields.state, a.fields.year, a.fields.type],
+    ["CIN", "Listed", "Maharashtra", "1973", "Public limited company"],
+  );
+  const b = check("U62013MH2023PTC411571");
+  assert.deepEqual(
+    [b.status, b.fields.listing, b.fields.type],
+    ["valid", "Unlisted", "Private limited company"],
+  );
+  const c = check("AAA-1234");
+  assert.deepEqual([c.status, c.kind, c.fields], ["valid", "LLPIN", {}]);
+});
+
+test("real numbers from MCA data are not invalid", () => {
+  for (const n of [
+    "U72200DC2008PLC469982", "U51909CT2010PTC020847", "U51109WB1883GAP000462",
+    "U91900KL1896GAT001524", "U74999SK2016PTC013232", "U62099ME2026OPC473856",
+    "U99999MH1872PLC000008", "U91990TZ1889NPL000136", "AAA-0001", "ADA-3801",
+  ]) assert.equal(check(n).status, "valid", n);
+  for (const n of ["L24210MH1992PTC066114", "L00000CH1983PLC031318"]) {
+    assert.equal(check(n).status, "warning", n);
+  }
+});
+
+test("cleans case, spaces, dashes and labels, and says so", () => {
+  for (const n of [
+    "l17110mh1973plc019786", "  L17110 MH 1973\tPLC 019786 ", "\u200bL17110MH1973PLC019786\u00a0",
+    "CIN: L17110MH1973PLC019786", "CIN No. L17110MH1973PLC019786", "cin-L17110MH1973PLC019786",
+  ]) {
+    const r = check(n);
+    assert.equal(r.value, "L17110MH1973PLC019786", n);
+    assert.equal(r.status, "valid", n);
+    assert.ok(r.cleaned.length > 0, n);
+  }
+  assert.equal(check("aaa–1234").value, "AAA-1234");
+  assert.deepEqual(check("L17110MH1973PLC019786").cleaned, []);
+});
+
+test("names the part with a missing or extra character", () => {
+  assert.deepEqual(errors("L17110MH1973PLC01978"), [
+    "This has 20 characters. A CIN has 21.",
+    "Registration number has 5 characters. It must have 6.",
+  ]);
+  assert.deepEqual(errors("L1711MH1973PLC019786"), [
+    "This has 20 characters. A CIN has 21.",
+    "Industry code has 4 characters. It must have 5.",
+  ]);
+  assert.deepEqual(errors("L171100MH1973PLC019786"), [
+    "This has 22 characters. A CIN has 21.",
+    "Industry code has 6 characters. It must have 5.",
+  ]);
+  assert.ok(errors("L171101973PLC019786").includes("State code is missing."));
+  assert.ok(errors("17110MH1973PLC019786").includes("Listing status is missing."));
+});
+
+test("reports every error and marks the wrong characters", () => {
+  const r = check("X1711OM11973P1C01978Z");
+  assert.deepEqual(texts(r, "error"), [
+    "Listing status must be L or U, not X.",
+    "Industry code must have only digits. Found O.",
+    "State code must have only letters. Found 1.",
+    "Company type code must have only letters. Found 1.",
+    "Registration number must have only digits. Found Z.",
+  ]);
+  assert.equal(marked(r), "XO11Z");
+});
+
+test("suggests O/0 and I/1 fixes but does not apply them", () => {
+  const r = check("L1711OMH1973PLCO19786");
+  assert.equal(r.status, "invalid");
+  assert.equal(r.value, "L1711OMH1973PLCO19786");
+  assert.equal(r.suggestion, "L17110MH1973PLC019786");
+  assert.equal(check("U620I3MH2023PTC411571").suggestion, "U62013MH2023PTC411571");
+  assert.equal(check("U62013MH20230PC411571").suggestion, "U62013MH2023OPC411571");
+  assert.equal(check("AAA-I234").suggestion, "AAA-1234");
+  assert.equal(check("AAA1234").suggestion, "AAA-1234");
+  assert.equal(check("L17110-MH-1973-PLC-019786").suggestion, "L17110MH1973PLC019786");
+  assert.equal(check("X17110MH1973PLC019786").suggestion, null);
+});
+
+test("unusual values give a warning, not an error", () => {
+  assert.deepEqual(warnings("U62013XX2023PTC411571"), ["State code XX is not one that we know."]);
+  assert.deepEqual(warnings("U62013MH2023ABC411571"), [
+    "Company type code ABC is not one that we know.",
+  ]);
+  assert.deepEqual(warnings("U62013MH1700PTC411571"), ["Year 1700 is unusually early."]);
+  assert.deepEqual(warnings("U62013MH1850PTC411571"), []);
+  assert.deepEqual(warnings("U62013MH2023PTC000000"), ["Registration number 000000 is unusual."]);
+  assert.equal(check("ZZZ-1234").status, "warning");
+  assert.equal(check("AAA-0000").status, "warning");
+});
+
+test("object property names are not codes", () => {
+  assert.equal(check("constructor").status, "invalid");
+  assert.equal(check("__proto__").status, "invalid");
+});
+
+test("year limit uses the date in India", () => {
+  assert.deepEqual(errors("U62013MH2031PTC411571"), ["Year 2031 is in the future."]);
+  assert.equal(check("U62013MH2026PTC411571").status, "valid");
+  const newYearInIndia = new Date("2026-12-31T19:00:00Z");
+  assert.equal(checkLine("U62013MH2027PTC411571", newYearInIndia).status, "valid");
+});
+
+test("old state codes stay valid with a note", () => {
+  const r = check("U72200OR2008PTC010001");
+  assert.equal(r.status, "valid");
+  assert.equal(r.fields.state, "Odisha");
+  assert.deepEqual(texts(r, "note"), ["OR is the earlier code for Odisha. Newer numbers use OD."]);
+});
+
+test("LLPIN errors", () => {
+  assert.deepEqual(errors("AAA1234"), [
+    "This has 7 characters. An LLPIN has 8, with the hyphen.",
+    "Hyphen is missing.",
+  ]);
+  assert.deepEqual(errors("AAA-123"), [
+    "This has 7 characters. An LLPIN has 8, with the hyphen.",
+    "Running number has 3 characters. It must have 4.",
+  ]);
+  assert.deepEqual(errors("A1A-12B4"), [
+    "Series must have only letters. Found 1.",
+    "Running number must have only digits. Found B.",
+  ]);
+});
+
+test("things that are neither", () => {
+  assert.match(errors("F00003")[0], /FCRN/);
+  for (const n of ["hello", "Reliance Industries Limited", "12345", "-", "कंपनी", "<b>x</b>",
+    "L".repeat(5000)]) {
+    assert.match(errors(n)[0], /^This is not a CIN or an LLPIN/, n.slice(0, 40));
+    assert.equal(check(n).kind, null);
+  }
+  for (const n of ["AAA-1234 AAB-1234", "L17110MH1973PLC019786, U62013MH2023PTC411571"]) {
+    assert.deepEqual(errors(n), [
+      "This line has more than one number. Put each number on its own line.",
+    ]);
+  }
+});
+
+test("finds a number that sits beside other text", () => {
+  for (const n of ["1. L17110MH1973PLC019786", "Bombay Dyeing, L17110MH1973PLC019786"]) {
+    assert.deepEqual(errors(n), ["This line has other text beside the number."]);
+    assert.equal(check(n).suggestion, "L17110MH1973PLC019786");
+  }
+});
+
+test("two numbers on a line are never merged or dropped, even when one is malformed", () => {
+  for (const n of ["AAA-1234 L1711OMH1973PLC019786", "AAA1234 AAB1234", "AAA-1234/AAB-1234",
+    "L1711OMH1973PLC019786;U62O13MH2023PTC411571"]) {
+    assert.deepEqual(errors(n), [
+      "This line has more than one number. Put each number on its own line.",
+    ], n);
+    assert.equal(check(n).suggestion, null, n);
+  }
+  assert.equal(check("L17110MH1973 PLC019786").status, "valid");
+  assert.equal(check("L17110MH1973 PLC01978").kind, "CIN");
+});
+
+test("finds a number inside punctuation", () => {
+  for (const n of ['"L17110MH1973PLC019786"', "(L17110MH1973PLC019786)", "L17110MH1973PLC019786.",
+    "1.L17110MH1973PLC019786", "\u201cL17110MH1973PLC019786\u201d"]) {
+    assert.deepEqual(errors(n), ["This line has other text beside the number."], n);
+    assert.equal(check(n).suggestion, "L17110MH1973PLC019786", n);
+  }
+});
+
+test("names each cleanup", () => {
+  const cases = {
+    "AAA-1234 ": ["removed spaces"],
+    "aaa\u20131234": ["changed a long dash to a hyphen", "changed lowercase to capitals"],
+    "\u200b CIN: AAA-1234": ["removed invisible characters", "removed the label"],
+    "\u2068AAA-1234\u2069": ["removed invisible characters"],
+    "\uff21\uff21\uff21-1234": ["changed wide characters to standard ones"],
+  };
+  for (const [line, cleaned] of Object.entries(cases)) {
+    assert.deepEqual([check(line).value, check(line).cleaned], ["AAA-1234", cleaned], line);
+  }
+});
+
+test("explains a look-alike character from another alphabet", () => {
+  assert.deepEqual(errors("L17110\u041c\u041d1973PLC019786"), [
+    "State code must have only letters from A to Z. Found \u041c, \u041d from another alphabet.",
+  ]);
+});
+
+test("other long numbers are not called a CIN", () => {
+  for (const n of ["1234 5678 9012", "123456789012345678"]) assert.equal(check(n).kind, null, n);
+});
+
+test("every state and type that needs care", () => {
+  const state = (code) => check(`U62013${code}2015PTC411571`);
+  for (const [code, name] of Object.entries({
+    CT: "Chhattisgarh", TS: "Telangana", TG: "Telangana", UT: "Uttarakhand", OD: "Odisha",
+    AP: "Andhra Pradesh", LD: "Lakshadweep", LH: "Ladakh", PN: "Maharashtra", TZ: "Tamil Nadu",
+  })) {
+    assert.equal(state(code).fields.state, name);
+    assert.deepEqual(state(code).messages, [], code);
+  }
+  assert.deepEqual(texts(state("UR"), "note"), [
+    "UR is the earlier code for Uttarakhand. Newer numbers use UT."]);
+  assert.equal(state("LA").status, "warning");
+  for (const type of ["PTC", "OPC", "FTC", "GAT", "ULT"]) {
+    assert.deepEqual(warnings(`L62013MH2015${type}411571`), [
+      "Listed companies are rarely private."]);
+  }
+  assert.deepEqual(warnings("U00000MH2015PTC411571"), ["Industry code 00000 names no industry."]);
+});
+
+test("text: blank lines, line numbers, duplicates, line endings", () => {
+  const rows = checkText("AAA-1234\r\n\n  \nL17110MH1973PLC019786\raaa-1234\nhello\nhello", NOW);
+  assert.deepEqual(rows.map((r) => r.line), [1, 4, 5, 6, 7]);
+  assert.deepEqual(texts(rows[2], "note"), ["Same as line 1."]);
+  assert.equal(rows[2].status, "valid");
+  assert.deepEqual(checkText(" \n\n", NOW), []);
+});
+
+test("CSV quotes text and stops spreadsheet formulas", () => {
+  const csv = toCsv(checkText('=1+1,"x"\n cin: aaa-1234', NOW));
+  const [head, first, second] = csv.trim().split("\r\n");
+  assert.match(head, /^"Line","Input","Number checked","Result"/);
+  assert.ok(first.includes(`"'=1+1,""x"""`));
+  const none = '"Not in an LLPIN"';
+  assert.ok(second.startsWith(
+    `"2"," cin: aaa-1234","AAA-1234","Valid","LLP",${none},${none},${none},"LLP",`), second);
+  assert.match(second, /We changed lowercase to capitals and removed the label\./);
+  const [, company] = toCsv(checkText("L17110MH1973PLC019786", NOW)).split("\r\n");
+  assert.ok(company.includes('"Listed","Maharashtra","1973","Public limited company"'));
+  for (const start of ["=", "+", "-", "@", " =", "\uff1d"]) {
+    assert.ok(toCsv(checkText(`${start}1+1`, NOW)).includes(`"'${start}1+1"`), start);
+  }
+});
+
+test("5,000 lines take less than three seconds", () => {
+  const text = "L1711OMH1973PLCO19786\nU62013MH2023PTC411571\n".repeat(2500);
+  const start = performance.now();
+  assert.equal(checkText(text, NOW).length, 5000);
+  assert.ok(performance.now() - start < 3000);
+});
