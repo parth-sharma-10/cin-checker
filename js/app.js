@@ -16,6 +16,15 @@ const LABELS = {
   year: "Incorporated", type: "Company type", number: "Registration number",
 };
 
+const HINTS = {
+  listing: "L is listed. U is unlisted.",
+  industry: "5 digits for the kind of business",
+  state: "2 letters for the state",
+  year: "The year the company was registered",
+  type: "3 letters, such as PTC for a private limited company",
+  number: "6 digits that the Registrar allots",
+};
+
 const $ = (id) => document.getElementById(id);
 const input = $("input");
 let rows = [];
@@ -29,43 +38,68 @@ function el(tag, className, ...children) {
   return node;
 }
 
-function markedNumber(row) {
-  const node = el("span", "number");
-  const marks = new Set(row.marks);
-  if (marks.size === 0) {
-    node.append(row.value);
-    return node;
-  }
-  let run = null;
-  [...row.value].forEach((char, i) => {
-    const tag = marks.has(i) ? "MARK" : "SPAN";
-    if (run?.tagName !== tag) {
-      run = document.createElement(tag);
-      node.append(run);
-    }
-    run.append(char);
+// Runs of correct and incorrect characters. "start" is the place of the text in the whole number.
+function characters(text, marks, start) {
+  const nodes = [];
+  [...text].forEach((char, i) => {
+    const tag = marks.has(start + i) ? "MARK" : "SPAN";
+    if (nodes.at(-1)?.tagName !== tag) nodes.push(document.createElement(tag));
+    nodes.at(-1).append(char);
   });
-  return node;
+  return nodes;
 }
 
-function partsList(parts) {
-  const list = el("dl", "parts");
-  for (const part of parts) {
-    const code = el("dd", "code", part.text || "–");
-    const item = el("div", part.level ?? "", el("dt", "", LABELS[part.id]), code);
-    if (part.meaning && part.meaning !== part.text) item.append(el("dd", "meaning", part.meaning));
-    list.append(item);
+// Every character of the number is in exactly one part, in order.
+function codes(row) {
+  const marks = new Set(row.marks);
+  let start = 0;
+  return row.parts.map((part) => {
+    const from = start;
+    start += [...part.text].length;
+    return characters(part.text, marks, from);
+  });
+}
+
+function wholeNumber(row) {
+  if (row.kind !== "CIN") {
+    return el("span", "number whole", ...characters(row.value, new Set(row.marks), 0));
   }
+  return el("span", "number", ...codes(row).map((code, i) => {
+    const node = el("span", "seg", ...code);
+    node.dataset.part = row.parts[i].id;
+    return node;
+  }));
+}
+
+function partsList(row, hints = {}) {
+  const list = el("dl", "parts");
+  codes(row).forEach((chars, i) => {
+    const part = row.parts[i];
+    const code = el("dd", "code", ...(part.text ? chars : ["–"]));
+    const item = el("div", part.level ?? "", el("dt", "", LABELS[part.id]), code);
+    item.dataset.part = part.id;
+    if (part.meaning && part.meaning !== part.text) item.append(el("dd", "meaning", part.meaning));
+    if (hints[part.id]) item.append(el("dd", "hint", hints[part.id]));
+    list.append(item);
+  });
   return list;
 }
 
-// Phones show these two lines instead of the parts, because the number already shows the codes.
 function meanings(row) {
   const { listing, type, state, year } = row.fields;
-  const what = [listing, type].filter(Boolean).map((text) => `, ${text}`);
-  const where = [state, year && `Incorporated ${year}`].filter(Boolean).join(", ");
-  const node = el("div", "meanings", el("p", "", el("b", "", KIND_LABEL[row.kind]), ...what));
-  if (where) node.append(el("p", "", where));
+  const word = (id, text) => {
+    const node = el("span", "value", text);
+    node.dataset.part = id;
+    return node;
+  };
+  const what = [["listing", listing], ["type", type]];
+  const where = [["state", state], ["year", year && `Incorporated ${year}`]];
+  const words = (pairs) => pairs.filter(([, text]) => text).map(([id, text]) => word(id, text));
+  const joined = (nodes) => nodes.flatMap((node, i) => (i === 0 ? [node] : [", ", node]));
+
+  const node = el("div", "meanings",
+    el("p", "", ...joined([el("b", "", KIND_LABEL[row.kind]), ...words(what)])));
+  if (state || year) node.append(el("p", "", ...joined(words(where))));
   return node;
 }
 
@@ -85,17 +119,17 @@ function suggestionFor(row) {
 }
 
 function resultRow(row) {
-  const head = el("div", "head", el("span", "lineno", el("span", "word", "Line "), `${row.line}`),
-    markedNumber(row), el("span", "status", STATUS_LABEL[row.status]));
-  if (row.kind) head.append(el("span", "kind", KIND_LABEL[row.kind]));
+  const item = el("li", row.status,
+    el("span", "lineno", el("span", "word", "Line "), `${row.line}`),
+    wholeNumber(row),
+    el("span", "status", STATUS_LABEL[row.status]));
+  if (row.kind) item.append(el("span", "kind", KIND_LABEL[row.kind]), meanings(row));
+  if (row.kind === "CIN") item.append(partsList(row));
 
-  const item = el("li", row.status, head);
-  if (row.kind) item.append(meanings(row));
   const notes = row.messages.map((m) => el("li", m.level, m.text));
   if (row.cleaned.length > 0) notes.push(el("li", "note", describeCleanup(row.cleaned)));
   if (notes.length > 0) item.append(el("ul", "messages", ...notes));
   if (row.suggestion) item.append(suggestionFor(row));
-  if (row.kind === "CIN") item.append(partsList(row.parts));
   if (row.kind === "LLPIN") {
     item.append(el("p", "llp",
       "An LLPIN does not contain a listing status, state, year or company type."));
@@ -181,5 +215,11 @@ $("csv").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-$("anatomy").append(partsList(checkLine("L17110MH1973PLC019786").parts));
+for (const [id, label] of Object.entries(LABELS)) {
+  const heading = el("span", "", label);
+  heading.dataset.part = id;
+  $("columns").append(heading);
+}
+const sample = checkLine("L17110MH1973PLC019786");
+$("anatomy").append(wholeNumber(sample), partsList(sample, HINTS));
 update();

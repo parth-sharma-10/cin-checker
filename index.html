@@ -3,15 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>CIN and LLPIN checker</title>
 <meta name="description" content="Paste CINs and LLPINs. See what each number means and exactly what is wrong with it.">
 <link rel="icon" href="data:,">
+<link rel="preload" href="fonts/Geist-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/GeistMono-variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
 <main>
+  <div class="desk">
   <header>
     <h1>Check CINs and LLPINs</h1>
     <p>Paste your numbers, one on each line. See what each number means and exactly what is wrong with it.</p>
@@ -28,6 +31,8 @@
     </div>
   </section>
 
+  </div>
+
   <p id="summary" class="sr" role="status"></p>
 
   <section id="output" aria-label="Results" hidden>
@@ -42,6 +47,7 @@
       <button type="button" id="csv">Download CSV</button>
     </div>
     <p class="caveat">Valid means that the format is correct. It does not prove that the company or LLP exists or is active. The state is the one in the number, and a company can move later.</p>
+    <div id="columns" aria-hidden="true"></div>
     <ol id="results"></ol>
     <p id="none" hidden>No lines in this group.</p>
     <button type="button" id="more" hidden></button>
@@ -50,8 +56,11 @@
   <section id="guide">
     <h2>What a CIN contains</h2>
     <div id="anatomy"></div>
-    <p>An LLPIN, such as AAA-1234, is only a running number. It has no listing status, state, year or company type.</p>
+    <h2>What an LLPIN contains</h2>
+    <p class="llpin">AAA-1234</p>
+    <p>An LLPIN is only a running number. It has no listing status, state, year or company type.</p>
   </section>
+  <footer>An independent tool. It is not a page of FileSure or the Ministry of Corporate Affairs.</footer>
   <noscript><p>This page needs JavaScript to check your numbers.</p></noscript>
 </main>
 </body>

@@ -98,11 +98,11 @@ suggested correction.
 ## Phone page (720px wide or less)
 
 - At 375 x 812, the first result is visible without a scroll after a paste. The introduction is
-  hidden and the input is shorter while there are results.
+  hidden and the input is shorter while there are results (the same rule as up to 1100px).
 - Line 1 of the meaning: company or LLP, listing status, company type. Line 2: state and
   "Incorporated 1973". A value that we do not know is left out. "Company" or "LLP" always shows.
-- The incorrect characters are marked in the number. In the results, the
-  table of parts shows only on wider pages.
+- The number is one coloured strip with the incorrect characters marked. The words below it are
+  underlined in the colour of their part. The meaning under each part shows only on wider pages.
 - The "Valid means" text and the CSV button are below the results. Only the visual order changes:
   the Tab key and a screen reader still reach the CSV button before the results.
 
@@ -111,7 +111,17 @@ suggested correction.
 - Static files, no build step, no dependencies, no backend. Nothing leaves the browser.
 - `js/data.js` holds codes and rules. `js/parser.js` holds logic and knows nothing about
   the page. `js/app.js` holds the page.
-- Colours and corner sizes follow filesure.in. The page asks for its typeface, Geist, but does
-  not include the font file, so most devices show their system font. Colour is never the only signal.
+- The CIN breakdown is the main visual element. Each of the six parts has one colour, on the first
+  visit and in every result, so a reader sees which characters give each meaning.
+- Colour is never the only signal: parts have headings, and incorrect characters are underlined.
+- Before a paste, the page shows what a CIN and an LLPIN contain.
+- Above 1100px, the input stays on the left and the results are on the right. Below that, the
+  input is above the results. After a paste the introduction is then hidden and the input is
+  shorter, so the first result is visible at 1024 x 768 without a scroll.
+- On pages wider than 720px, the column headings stay at the top while a long list scrolls.
+- The typeface is Geist. Codes use Geist Mono, because its zero is different from the letter O.
+  Both files are in `fonts/` with their licence (SIL Open Font License), from vercel/geist-font at
+  commit d07fbc1. The fonts are about 138 KB of the 180 KB page.
+- The page does not use the FileSure logo, and the footer says that the tool is independent.
 - The page draws 200 results at a time, so 5,000 lines stay usable. Counts and the CSV cover
   every line.
